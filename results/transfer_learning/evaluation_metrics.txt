@@ -1,0 +1,7 @@
+ResNet50 Transfer Learning Evaluation
+=====================================
+
+Accuracy : 0.7327
+Precision: 0.2877
+Recall   : 0.3796
+F1-score : 0.3236

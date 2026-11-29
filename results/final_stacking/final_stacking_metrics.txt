@@ -1,0 +1,24 @@
+=== FINAL DUAL-STREAM STACKING ENSEMBLE (6x TTA) ===
+Multi-Class Accuracy : 84.36%
+Quadratic Kappa (QWK): 0.9081
+Macro F1-Score       : 0.6762
+
+--- Clinical Referral Triage (Grade >= 2) ---
+Sensitivity (Recall) : 95.52%
+Specificity          : 92.35%
+PPV (Precision)      : 89.50%
+NPV                  : 96.79%
+AUC-ROC              : 0.9865
+
+--- Classification Report ---
+                   precision    recall  f1-score   support
+
+        0 - No DR     0.9780    0.9852    0.9816       271
+         1 - Mild     0.6923    0.4821    0.5684        56
+     2 - Moderate     0.7391    0.9067    0.8144       150
+       3 - Severe     0.6923    0.3103    0.4286        29
+4 - Proliferative     0.6098    0.5682    0.5882        44
+
+         accuracy                         0.8436       550
+        macro avg     0.7423    0.6505    0.6762       550
+     weighted avg     0.8393    0.8436    0.8333       550

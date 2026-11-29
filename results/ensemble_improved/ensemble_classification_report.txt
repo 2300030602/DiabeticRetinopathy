@@ -1,0 +1,14 @@
+Acc: 79.09%
+QWK: 0.9166
+
+                   precision    recall  f1-score   support
+
+        0 - No DR     0.9887    0.9705    0.9795       271
+         1 - Mild     0.7111    0.5714    0.6337        56
+     2 - Moderate     0.7737    0.7067    0.7387       150
+       3 - Severe     0.2278    0.6207    0.3333        29
+4 - Proliferative     0.6957    0.3636    0.4776        44
+
+         accuracy                         0.7909       550
+        macro avg     0.6794    0.6466    0.6326       550
+     weighted avg     0.8383    0.7909    0.8044       550

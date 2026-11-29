@@ -1,0 +1,7 @@
+EfficientNet-B3 Transfer Learning Evaluation
+============================================
+
+Accuracy : 0.7164
+Precision: 0.4788
+Recall   : 0.3716
+F1-score : 0.3220

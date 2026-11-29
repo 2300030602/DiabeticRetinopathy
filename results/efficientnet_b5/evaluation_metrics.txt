@@ -1,0 +1,7 @@
+EfficientNet-B5 Evaluation
+==========================
+
+Accuracy : 0.7109
+Precision: 0.5015
+Recall   : 0.4348
+F1-score : 0.4372
