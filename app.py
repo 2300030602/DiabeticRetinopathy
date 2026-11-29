@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 import sys
 
@@ -115,16 +116,54 @@ GRADE_NAMES = [
 ]
 GRADE_DESCRIPTIONS = [
     "No visible retinal microaneurysms or microvascular abnormalities.",
-    "Microaneurysms only; low risk of short-term vision-threatening progression.",
-    "Microaneurysms, dot/blot hemorrhages, or hard exudates; specialist review advised.",
-    "Extensive intraretinal hemorrhages or venous beading; prompt ophthalmologist referral.",
-    "Neovascularization or vitreous/preretinal hemorrhage; urgent specialist care required.",
+    (
+        "Microaneurysms only; low risk of short-term vision-threatening"
+        " progression."
+    ),
+    (
+        "Microaneurysms, dot/blot hemorrhages, or hard exudates; specialist"
+        " review advised."
+    ),
+    (
+        "Extensive intraretinal hemorrhages or venous beading; prompt"
+        " ophthalmologist referral."
+    ),
+    (
+        "Neovascularization or vitreous/preretinal hemorrhage; urgent"
+        " specialist care required."
+    ),
 ]
+
+# Paste your 64-character SHA-256 digests from Step 1 below
+MODEL_SHA256 = {
+    "glpcsi": (
+        "9a27d2c3d78668954e4e5ffbb018b5868545b9a51b055e5ddcdfa5712acffed7"
+    ),
+    "rgb": "026563e9d316525f62e735a372827fe8b37b3263d5e95df98e914e1b8e85522f",
+    "meta": (
+        "5577971471f310fc0c8ac9877d02ee83b71de4d6e81552c99bba7d1a8bb33f05"
+    ),
+}
 
 INFER_TRANSFORMS = transforms.Compose([
     transforms.ToTensor(),
     transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
 ])
+
+
+# --- Security Verification (REQ-S03 / TC-08) ---
+def verify_sha256(filepath: Path, expected_hash: str) -> bool:
+  if not expected_hash or expected_hash.startswith("PASTE_"):
+    return False
+  sha256 = hashlib.sha256()
+  with open(filepath, "rb") as f:
+    for chunk in iter(lambda: f.read(8192), b""):
+      sha256.update(chunk)
+  if sha256.hexdigest() != expected_hash.strip().lower():
+    raise RuntimeError(
+        f"Security Audit Failed: SHA-256 mismatch for {filepath.name}!"
+    )
+  return True
 
 
 # --- Preprocessing Pipeline ---
@@ -241,6 +280,12 @@ def load_screening_models():
 
   meta_path = base_dir / "stacking_meta_clf.joblib"
 
+  # Verify SHA-256 checksums prior to loading weights
+  v_g = verify_sha256(path_glpcsi, MODEL_SHA256["glpcsi"])
+  v_b = verify_sha256(path_rgb, MODEL_SHA256["rgb"])
+  v_m = verify_sha256(meta_path, MODEL_SHA256["meta"])
+  hashes_verified = all([v_g, v_b, v_m])
+
   model_g = efficientnet_b5(weights=None)
   model_g.classifier[1] = nn.Linear(model_g.classifier[1].in_features, 5)
   ckpt_g = torch.load(path_glpcsi, map_location=device, weights_only=False)
@@ -258,7 +303,7 @@ def load_screening_models():
   model_b.to(device).eval()
 
   meta_clf = joblib.load(meta_path)
-  return model_g, model_b, meta_clf, device
+  return model_g, model_b, meta_clf, device, hashes_verified
 
 
 def predict_tta_6x(model: nn.Module, x: torch.Tensor) -> torch.Tensor:
@@ -325,18 +370,20 @@ st.markdown(
 # --- Sidebar ---
 with st.sidebar:
   st.markdown("### ⚙️ Screening Engine")
-  model_g, model_b, meta_clf, device = load_screening_models()
+  model_g, model_b, meta_clf, device, hashes_verified = load_screening_models()
   st.success(f"Hardware Active: **{str(device).upper()}**")
+  if hashes_verified:
+    st.caption("🔒 SHA-256 Weights Verified | 100% Offline")
+  else:
+    st.caption("📡 100% Offline Local Inference Mode")
   st.caption("Resolution: `456 × 456 px` | TTA: `6-Fold Dihedral`")
 
   st.divider()
   st.markdown("### 🩺 Clinical Triage Rules")
-  st.markdown(
-      """
-      - **Non-Referable (Grade 0–1):** Routine 12-month rural camp follow-up.
-      - **Referable (Grade 2–4):** Refer to base-hospital ophthalmologist.
-      """
-  )
+  st.markdown("""
+- **Non-Referable (Grade 0–1):** Routine 12-month rural camp follow-up.
+- **Referable (Grade 2–4):** Refer to base-hospital ophthalmologist.
+      """)
 
   st.divider()
   st.markdown("### 📊 Validated Benchmarks")
@@ -370,9 +417,7 @@ else:
       rgb_img, glpcsi_img, channels = preprocess_dual_streams(img_bgr)
 
       t_glpcsi = (
-          INFER_TRANSFORMS(Image.fromarray(glpcsi_img))
-          .unsqueeze(0)
-          .to(device)
+          INFER_TRANSFORMS(Image.fromarray(glpcsi_img)).unsqueeze(0).to(device)
       )
       t_rgb = (
           INFER_TRANSFORMS(Image.fromarray(rgb_img)).unsqueeze(0).to(device)
@@ -422,23 +467,30 @@ else:
     k1, k2, k3, k4 = st.columns(4)
     with k1:
       st.markdown(
-          f'<div class="kpi-card"><div class="kpi-label">Predicted Severity</div><div class="kpi-value">{GRADE_NAMES[grade].split("—")[0].strip()}</div></div>',
+          '<div class="kpi-card"><div class="kpi-label">Predicted'
+          ' Severity</div><div'
+          f' class="kpi-value">{GRADE_NAMES[grade].split("—")[0].strip()}</div></div>',
           unsafe_allow_html=True,
       )
     with k2:
       st.markdown(
-          f'<div class="kpi-card"><div class="kpi-label">Top Class Confidence</div><div class="kpi-value">{prob_ens[grade]*100:.1f}%</div></div>',
+          '<div class="kpi-card"><div class="kpi-label">Top Class'
+          ' Confidence</div><div'
+          f' class="kpi-value">{prob_ens[grade]*100:.1f}%</div></div>',
           unsafe_allow_html=True,
       )
     with k3:
-      st.markdown(
-          f'<div class="kpi-card"><div class="kpi-label">Continuous Severity</div><div class="kpi-value">{exp_score:.2f} / 4.00</div></div>',
-          unsafe_allow_html=True,
-      )
+        st.markdown(
+            '<div class="kpi-card"><div class="kpi-label">Continuous'
+            ' Severity</div><div'
+            f' class="kpi-value">{exp_score:.2f} / 4.00</div></div>',
+            unsafe_allow_html=True,
+        )
     with k4:
       triage_tag = "REFERABLE" if is_referable else "NON-REFERABLE"
       st.markdown(
-          f'<div class="kpi-card"><div class="kpi-label">Triage Decision</div><div class="kpi-value">{triage_tag}</div></div>',
+          '<div class="kpi-card"><div class="kpi-label">Triage'
+          f' Decision</div><div class="kpi-value">{triage_tag}</div></div>',
           unsafe_allow_html=True,
       )
 
@@ -469,19 +521,22 @@ else:
       v1, v2, v3 = st.columns(3)
       with v1:
         st.markdown(
-            '<div class="img-card-title">1. Cropped Standard RGB (456×456)</div>',
+            '<div class="img-card-title">1. Cropped Standard RGB'
+            ' (456×456)</div>',
             unsafe_allow_html=True,
         )
         st.image(rgb_img, use_container_width=True)
       with v2:
         st.markdown(
-            '<div class="img-card-title">2. GLPCSI Feature Composite (456×456)</div>',
+            '<div class="img-card-title">2. GLPCSI Feature Composite'
+            ' (456×456)</div>',
             unsafe_allow_html=True,
         )
         st.image(glpcsi_img, use_container_width=True)
       with v3:
         st.markdown(
-            f'<div class="img-card-title">3. Grad-CAM Lesion Attention ({GRADE_NAMES[grade].split("—")[0].strip()})</div>',
+            '<div class="img-card-title">3. Grad-CAM Lesion Attention'
+            f' ({GRADE_NAMES[grade].split("—")[0].strip()})</div>',
             unsafe_allow_html=True,
         )
         st.image(overlay, use_container_width=True)
@@ -505,24 +560,28 @@ else:
 
     with tab2:
       st.caption(
-          "Internal decomposition of the 3-channel GLPCSI input fed into Stream A:"
+          "Internal decomposition of the 3-channel GLPCSI input fed into"
+          " Stream B:"
       )
       ch1, ch2, ch3 = st.columns(3)
       with ch1:
         st.markdown(
-            '<div class="img-card-title">Channel 1: CLAHE Lightness (L*)</div>',
+            '<div class="img-card-title">Channel 1: CLAHE Lightness'
+            ' (L*)</div>',
             unsafe_allow_html=True,
         )
         st.image(channels["l_clahe"], use_container_width=True)
       with ch2:
         st.markdown(
-            '<div class="img-card-title">Channel 2: Stretched Green (Vasculature)</div>',
+            '<div class="img-card-title">Channel 2: Stretched Green'
+            ' (Vasculature)</div>',
             unsafe_allow_html=True,
         )
         st.image(channels["green_stretched"], use_container_width=True)
       with ch3:
         st.markdown(
-            '<div class="img-card-title">Channel 3: Black Top-Hat (Micro-Lesions)</div>',
+            '<div class="img-card-title">Channel 3: Black Top-Hat'
+            ' (Micro-Lesions)</div>',
             unsafe_allow_html=True,
         )
         st.image(channels["black_tophat"], use_container_width=True)
